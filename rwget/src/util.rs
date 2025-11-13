@@ -10,9 +10,9 @@ pub fn now_human() -> String {
 }
 
 pub fn human_size(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = 1024.0 * KB;
-    const GB: f64 = 1024.0 * MB;
+    const KB: f64 = 1000.0;
+    const MB: f64 = 1000.0 * KB;
+    const GB: f64 = 1000.0 * MB;
     let b = bytes as f64;
     if b >= GB { format!("{:.2} GB", b / GB) }
     else if b >= MB { format!("{:.2} MB", b / MB) }
