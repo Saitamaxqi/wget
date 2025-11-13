@@ -7,3 +7,5 @@ edition = "2024"
 tokio = { version = "1.39", features = ["rt-multi-thread", "macros"] }
 clap = { version = "4.5", features = ["derive", "wrap_help"] }
 anyhow = "1.0"
+reqwest = { version = "0.12", features = ["stream", "gzip", "brotli", "deflate", "http2", "rustls-tls"] }
+time = { version = "0.3", features = ["formatting", "macros"] }
