@@ -1,6 +1,7 @@
 use anyhow::{bail, Context, Result};
 use reqwest::{header, Client};
 use std::path::PathBuf;
+use crate::progress::Prog;
 use tokio::{
     fs,
     io::AsyncWriteExt,
@@ -37,10 +38,12 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse::<u64>().ok());
 
-    if let Some(n) = len {
-        println!("content size: {} [~{}]", n, human_size(n));
-    } else {
-        println!("content size: unknown");
+    if !cfg.quiet {
+        if let Some(n) = len {
+            println!("content size: {} [~{}]", n, human_size(n));
+        } else {
+            println!("content size: unknown");
+        }
     }
 
     let cd = resp
@@ -62,49 +65,51 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
         println!("saving file to: {}", dest.display());
     }
 
-    // Create a deterministic .part path in the same dir
+    // === Progress bar ===
+    let prog = Prog::new(len, cfg.quiet);
+
+    // Create/overwrite .part
     let dir = parent_dir_or_cwd(&dest);
     let part_path = dir.join(format!(".{}.part", name));
-
-    // Open/overwrite the .part file
     let mut file = tokio::fs::File::create(&part_path)
         .await
         .with_context(|| format!("failed to create temp {}", part_path.display()))?;
 
-    // Stream the body
+    // Stream the body with progress
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let bytes = chunk.with_context(|| "read stream chunk failed")?;
         file.write_all(&bytes).await.context("write failed")?;
+        prog.inc(bytes.len() as u64);
     }
     file.flush().await.ok();
-
-    // Close handle before rename
     drop(file);
 
-    // Remove existing destination if present
+    // Replace any existing destination
     if fs::metadata(&dest).await.is_ok() {
         fs::remove_file(&dest)
             .await
             .with_context(|| format!("failed to remove existing {}", dest.display()))?;
     }
 
-    // Try atomic rename first (same filesystem)
+    // Rename or copy fallback
     match std::fs::rename(&part_path, &dest) {
         Ok(()) => {}
-        Err(e) => {
-            // Fallback: copy then remove (non-atomic but reliable if cross-device)
+        Err(_) => {
             let copy_err = || format!("copy fallback failed {} -> {}", part_path.display(), dest.display());
-            let src = std::fs::File::open(&part_path).with_context(|| copy_err())?;
+            let mut src = std::fs::File::open(&part_path).with_context(|| copy_err())?;
             let mut dst = std::fs::File::create(&dest).with_context(|| copy_err())?;
-            std::io::copy(&mut &src, &mut dst).with_context(|| copy_err())?;
+            std::io::copy(&mut src, &mut dst).with_context(|| copy_err())?;
             std::fs::remove_file(&part_path).ok();
-            // If you want, you can log: eprintln!("rename failed ({}), used copy fallback", e);
         }
     }
 
-    println!("\nDownloaded [{}]", url);
-    println!("finished at {}", now_human());
+    prog.finish("done");
+
+    if !cfg.quiet {
+        println!("\nDownloaded [{}]", url);
+        println!("finished at {}", now_human());
+    }
 
     Ok(())
 }

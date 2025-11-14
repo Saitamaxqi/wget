@@ -4,6 +4,7 @@ mod http;
 mod util;
 mod pathing;
 mod download;
+mod progress;
 
 use anyhow::Result;
 use http::HttpClientFactory;
