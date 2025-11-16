@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use reqwest::{header, Client};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use crate::progress::Prog;
 use tokio::{
     fs,
@@ -10,10 +10,11 @@ use crate::rate::{parse_rate, RateLimiter};
 
 // bring StreamExt so .next() is available on the stream
 use futures_util::StreamExt;
+use crate::pathing::{filename_from_url_or_header, resolve_destination, absolute_path_best_effort, sanitize_strong};
+use std::ffi::OsStr;
 
 use crate::{
     config::Config,
-    pathing::{filename_from_url_or_header, resolve_destination},
     util::{human_size, now_human},
 };
 
@@ -52,18 +53,24 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
         .get(header::CONTENT_DISPOSITION)
         .and_then(|v| v.to_str().ok());
 
-    let name = filename_from_url_or_header(url, cd, cfg.output.as_deref());
-    let dest = resolve_destination(cfg.directory_prefix.as_deref(), &name);
+    let mut name = filename_from_url_or_header(url, cd, cfg.output.as_deref());
+    name = sanitize_strong(&name);
+    let mut dest = resolve_destination(cfg.directory_prefix.as_deref(), &name);
 
-    // Ensure parent dirs
+    // Ensure parent dirs (before absolute print)
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)
             .await
             .with_context(|| format!("failed to create directory {}", parent.display()))?;
     }
 
+    // Collision policy: file, file (1), file (2)...
+    dest = next_collision_free(&dest).await?;
+
+    // Absolute path print (friendly UX)
     if !cfg.quiet {
-        println!("saving file to: {}", dest.display());
+        let abs = absolute_path_best_effort(&dest);
+        println!("saving file to: {}", abs.display());
     }
 
     // === Progress bar ===
@@ -95,13 +102,6 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
     file.flush().await.ok();
     drop(file);
 
-    // Replace any existing destination
-    if fs::metadata(&dest).await.is_ok() {
-        fs::remove_file(&dest)
-            .await
-            .with_context(|| format!("failed to remove existing {}", dest.display()))?;
-    }
-
     // Rename or copy fallback
     match std::fs::rename(&part_path, &dest) {
         Ok(()) => {}
@@ -128,4 +128,24 @@ fn parent_dir_or_cwd(p: &PathBuf) -> PathBuf {
     p.parent()
         .map(|x| x.to_path_buf())
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| ".".into()))
+}
+
+async fn next_collision_free(p: &Path) -> Result<PathBuf> {
+    if tokio::fs::metadata(p).await.is_err() {
+        return Ok(p.to_path_buf());
+    }
+    let parent = p.parent().map(|x| x.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
+    let stem = p.file_stem().and_then(OsStr::to_str).unwrap_or("download");
+    let ext = p.extension().and_then(OsStr::to_str).unwrap_or("");
+    for n in 1..10000 {
+        let candidate = if ext.is_empty() {
+            parent.join(format!("{stem} ({n})"))
+        } else {
+            parent.join(format!("{stem} ({n}).{ext}"))
+        };
+        if tokio::fs::metadata(&candidate).await.is_err() {
+            return Ok(candidate);
+        }
+    }
+    anyhow::bail!("too many filename collisions in {}", parent.display())
 }
