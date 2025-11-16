@@ -1263,6 +1263,7 @@ dependencies = [
  "dirs",
  "futures-util",
  "indicatif",
+ "once_cell",
  "percent-encoding",
  "reqwest",
  "time",
