@@ -6,6 +6,7 @@ use tokio::{
     fs,
     io::AsyncWriteExt,
 };
+use crate::rate::{parse_rate, RateLimiter};
 
 // bring StreamExt so .next() is available on the stream
 use futures_util::StreamExt;
@@ -75,10 +76,19 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
         .await
         .with_context(|| format!("failed to create temp {}", part_path.display()))?;
 
-    // Stream the body with progress
+    // Optional per-download rate limiter
+    let mut limiter = match &cfg.rate {
+        Some(r) => Some(RateLimiter::new(parse_rate(r)?)),
+        None => None,
+    };
+
+    // Stream the body with progress + optional throttle
     let mut stream = resp.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let bytes = chunk.with_context(|| "read stream chunk failed")?;
+        if let Some(l) = &mut limiter {
+            l.acquire(bytes.len()).await;
+        }
         file.write_all(&bytes).await.context("write failed")?;
         prog.inc(bytes.len() as u64);
     }
