@@ -9,6 +9,7 @@ mod rate;
 mod bg;
 mod logging;
 mod multi;
+mod mirror;
 
 use anyhow::Result;
 use http::HttpClientFactory;
@@ -53,9 +54,9 @@ async fn real_main() -> Result<()> {
             anyhow::bail!("one or more downloads failed ({failed})");
         }
     }
-    config::Mode::Mirror { .. } => {
-            println!("(Step 4) Mirror mode not implemented yet.");
-        }
+    config::Mode::Mirror { seed } => {
+        mirror::crawl::run_mirror(&cfg, &client, seed).await?;
+    }
     }
     Ok(())
 }
