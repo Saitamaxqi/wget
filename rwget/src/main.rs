@@ -8,6 +8,7 @@ mod progress;
 mod rate;
 mod bg;
 mod logging;
+mod multi;
 
 use anyhow::Result;
 use http::HttpClientFactory;
@@ -42,13 +43,17 @@ async fn real_main() -> Result<()> {
     let client = HttpClientFactory::build(cfg.timeout_secs)?;
 
     match &cfg.mode {
-        config::Mode::Single { url } => {
+    config::Mode::Single { url } => {
             download_one(&client, &cfg, url).await?;
         }
-        config::Mode::Multi { .. } => {
-            println!("(Step 4) Multi mode not implemented yet.");
+    config::Mode::Multi { list_file } => {
+        let failed = multi::run_multi(&cfg, &client, list_file).await?;
+        if failed > 0 {
+            // cause a non-zero exit to satisfy audit expectations
+            anyhow::bail!("one or more downloads failed ({failed})");
         }
-        config::Mode::Mirror { .. } => {
+    }
+    config::Mode::Mirror { .. } => {
             println!("(Step 4) Mirror mode not implemented yet.");
         }
     }

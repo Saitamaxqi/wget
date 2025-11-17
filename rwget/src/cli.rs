@@ -41,10 +41,6 @@ pub struct Cli {
     #[arg(short = 'X', long = "exclude")]
     pub exclude_paths: Option<String>,
 
-    /// Concurrency for multi/mirror
-    #[arg(short = 'c', long, default_value_t = 4)]
-    pub concurrency: usize,
-
     /// Per-download rate limit (e.g., "200k", "2M")
     #[arg(long = "rate-limit")]
     pub rate: Option<String>,
@@ -100,9 +96,6 @@ impl Cli {
         if self.output.is_some() && (matches!(mode, Mode::Multi { .. }) || matches!(mode, Mode::Mirror { .. })) {
             bail!("-O/--output is only valid with exactly one URL (not with -i or --mirror).");
         }
-        if self.concurrency == 0 {
-            bail!("--concurrency must be >= 1.");
-        }
 
         let reject_suffixes = self
             .reject_suffixes
@@ -125,10 +118,10 @@ impl Cli {
             output: self.output,
             directory_prefix: self.directory_prefix,
             rate: self.rate,
-            concurrency: self.concurrency,
             timeout_secs: self.timeout,
             background: self.background,
             quiet,
+            suppress_core_logs: false, // default for normal/single/background runs
             convert_links: self.convert_links,
             reject_suffixes,
             exclude_paths,

@@ -1,0 +1,5 @@
+https://assets.01-edu.org/wgetDataSamples/20MB.zip
+# comment line
+https://assets.01-edu.org/wgetDataSamples/Image_10MB.zip
+
+https://assets.01-edu.org/wgetDataSamples/Image_20MB.zip

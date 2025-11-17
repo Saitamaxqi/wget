@@ -1,0 +1,11 @@
+rwget background started
+[multi] start: https://assets.01-edu.org/wgetDataSamples/20MB.zip
+[multi] start: https://assets.01-edu.org/wgetDataSamples/Image_10MB.zip
+[multi] start: https://assets.01-edu.org/wgetDataSamples/Image_20MB.zip
+content size: 10484414 [~10.48 MB]
+content size: 20900490 [~20.90 MB]
+content size: 21312428 [~21.31 MB]
+[multi] done : https://assets.01-edu.org/wgetDataSamples/Image_10MB.zip
+[multi] done : https://assets.01-edu.org/wgetDataSamples/20MB.zip
+[multi] done : https://assets.01-edu.org/wgetDataSamples/Image_20MB.zip
+[multi] all downloads completed successfully

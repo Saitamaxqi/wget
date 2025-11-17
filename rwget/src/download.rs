@@ -13,13 +13,17 @@ use crate::config::Config;
 use crate::util::{human_size, now_human};
 
 pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()> {
+    if !cfg.suppress_core_logs {
     logln("start at ".to_string() + &now_human());
     logln("sending request, awaiting response...");
+    }
 
     // HEAD for status/length
     let head = client.head(url).send().await.with_context(|| format!("request failed for {url}"))?;
     let status = head.status();
+    if !cfg.suppress_core_logs {
     logln(format!("status {} {}", status.as_u16(), status.canonical_reason().unwrap_or("")));
+    }
     if !status.is_success() {
         bail!("non-success status for {}: {}", url, status);
     }
@@ -68,8 +72,9 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
     }
     dest = next_collision_free(&dest).await?;
     let abs = absolute_path_best_effort(&dest);
+    if !cfg.suppress_core_logs {
     logln(format!("saving file to: {}", abs.display()));
-
+    }
     // Progress (suppressed when -q)
     let prog = Prog::new(len, cfg.quiet);
 
@@ -114,8 +119,10 @@ pub async fn download_one(client: &Client, cfg: &Config, url: &str) -> Result<()
     }
 
     prog.finish("done");
+    if !cfg.suppress_core_logs {
     logln(format!("\nDownloaded [{}]", url));
     logln("finished at ".to_string() + &now_human());
+    }
     Ok(())
 }
 
