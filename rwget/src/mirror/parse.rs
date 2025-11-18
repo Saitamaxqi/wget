@@ -1,6 +1,8 @@
 use regex::Regex;
 use url::{Url};
 use once_cell::sync::Lazy;
+use std::path::Path;
+use crate::mirror::storage;
 /// Extract <a href>, <link href>, <img src> from HTML, resolving against base.
 /// Returns (hrefs, css_hrefs).
 pub fn extract_links_html(html: &str, base: &Url) -> (Vec<Url>, Vec<Url>) {
@@ -70,4 +72,56 @@ pub fn extract_urls_from_css(css: &str, base: &Url) -> Vec<Url> {
         }
     }
     out
+}
+
+/// Rewrite href/src in HTML to relative local paths.
+pub fn rewrite_links_html(html: &str, page_url: &Url, mirror_root: &Path, page_disk_path: &Path) -> String {
+    // Matches href="..." / src='...' (case-insensitive on attr name)
+    static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"(?i)\b(href|src)\s*=\s*("([^"]*)"|'([^']*)')"#).unwrap());
+
+    RE.replace_all(html, |caps: &regex::Captures| {
+        let val = caps.get(3).or_else(|| caps.get(4)).map(|m| m.as_str()).unwrap_or("");
+        // Skip data: and anchors/mailto etc.
+        if val.is_empty() || val.starts_with('#') || val.starts_with("data:") || val.starts_with("mailto:") || val.starts_with("javascript:") {
+            caps.get(0).unwrap().as_str().to_string()
+        } else {
+            match page_url.join(val) {
+                Ok(abs) => {
+                    let target = storage::map_any_path(mirror_root, &abs);
+                    let rel = storage::rel_from(page_disk_path, &target);
+                    // Rebuild using the original quote kind
+                    if caps.get(3).is_some() {
+                        format!("{}=\"{}\"", &caps[1], rel)
+                    } else {
+                        format!("{}='{}'", &caps[1], rel)
+                    }
+                }
+                Err(_) => caps.get(0).unwrap().as_str().to_string(),
+            }
+        }
+    }).into_owned()
+}
+
+/// Rewrite url(...) in CSS to relative local paths.
+pub fn rewrite_urls_in_css(css: &str, base: &Url, mirror_root: &Path, css_disk_path: &Path) -> String {
+    // url("...") | url('...') | url(unquoted)  (no backrefs)
+    static RE: Lazy<Regex> = Lazy::new(|| Regex::new(r#"url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)"#).unwrap());
+
+    RE.replace_all(css, |caps: &regex::Captures| {
+        let raw = caps.get(1).or_else(|| caps.get(2)).or_else(|| caps.get(3)).map(|m| m.as_str()).unwrap_or("").trim();
+        if raw.is_empty() || raw.starts_with("data:") {
+            caps.get(0).unwrap().as_str().to_string()
+        } else {
+            match base.join(raw) {
+                Ok(abs) => {
+                    let target = storage::map_any_path(mirror_root, &abs);
+                    let rel = storage::rel_from(css_disk_path, &target);
+                    format!("url({})", if caps.get(1).is_some() { format!("\"{}\"", rel) }
+                                   else if caps.get(2).is_some() { format!("\'{}\'", rel) }
+                                   else { rel })
+                }
+                Err(_) => caps.get(0).unwrap().as_str().to_string(),
+            }
+        }
+    }).into_owned()
 }

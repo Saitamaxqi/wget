@@ -1,6 +1,6 @@
 use std::path::{PathBuf, Path};
 use url::Url;
-
+use pathdiff::diff_paths;
 /// Root folder name = host (e.g., www.example.com)
 pub fn root_dir_for(seed: &Url) -> PathBuf {
     let host = seed.host_str().unwrap_or("site");
@@ -66,4 +66,31 @@ fn split_ext(p: &str) -> Option<(&str, &str)> {
     let idx = p.rfind('.')?;
     if p[idx..].contains('/') { return None; }
     Some((&p[..idx], &p[idx+1..]))
+}
+
+/// Map any URL to the on-disk path we would save to (same rules as fetch_one).
+/// Heuristic: html-like if no extension or ends with `/` or ends with `.html/.htm`.
+pub fn map_any_path(root: &Path, url: &Url) -> PathBuf {
+    let path = url.path();
+    let is_htmlish = path.ends_with('/')
+        || path.rsplit('/').next().map(|b| !b.contains('.')).unwrap_or(true)
+        || path.ends_with(".html")
+        || path.ends_with(".htm");
+
+    if is_htmlish {
+        map_html_path(root, url)
+    } else if path.ends_with(".css") {
+        map_asset_path(root, url, "css")
+    } else {
+        map_binary_path(root, url)
+    }
+}
+
+/// Build a relative path from `from_file` (the saved page) to `to_file` (target asset).
+pub fn rel_from(from_file: &Path, to_file: &Path) -> String {
+    let base = from_file.parent().unwrap_or_else(|| Path::new("."));
+    diff_paths(to_file, base)
+        .unwrap_or_else(|| to_file.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
 }

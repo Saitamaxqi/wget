@@ -4,18 +4,50 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-tokio = { version = "1.39", features = ["rt-multi-thread", "macros", "fs", "io-util", "time"] }
+# Async runtime (multi-threaded). Needed for async HTTP, file I/O, timers, and spawn.
+tokio = { version = "1.39", features = ["rt-multi-thread", "macros", "fs", "io-util", "time"] } 
+
+# URL parsing/joining/normalization (e.g., resolving relative links during mirroring).
 url = "2.5"
+
+# CLI flag parsing + nice --help output (derive-based).
 clap = { version = "4.5", features = ["derive", "wrap_help"] }
+
+# Ergonomic error handling with context (Result<anyhow::Error>).
 anyhow = "1.0"
+
+# HTTP client for HEAD/GET with streaming bodies, automatic decompress (gzip/brotli/deflate),
 reqwest = { version = "0.12", features = ["stream", "gzip", "brotli", "deflate", "http2", "rustls-tls"] }
+
+# Timestamps in required format (start/finish), formatting helpers.
 time = { version = "0.3", features = ["formatting", "macros"] }
+
+# Safe filename/URL components when mapping URLs to disk paths.
 percent-encoding = "2.3"
+
+# Resolve user directories (e.g., ~ expansion for -P).
 dirs = "5"
+
+# Streams/utilities (e.g., Bytes stream handling, FuturesUnordered for multi tasks).
 futures-util = "0.3"
+
+# Progress bars (rate, ETA, bytes/percent) for interactive runs.
 indicatif = "0.17"
+
+# Lazy statics (compiled regexes, global queues) without unsafe.
 once_cell = "1.19"
+
+# HTML parsing for <a>, <link>, <img> extraction during mirroring.
 scraper = "0.18"
+
+# Pattern matching (CSS url(...) finds, HTML attribute rewrites).
 regex = "1.11"
+
+# Deterministic query-string hashing when generating local filenames.
 sha1 = "0.10"
+
+# Hex-encode the query hash for filenames.
 hex = "0.4"
+
+# Compute relative paths between files (for --convert-links rewriting).
+pathdiff = "0.2"   

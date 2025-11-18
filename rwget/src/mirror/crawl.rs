@@ -98,37 +98,57 @@ async fn fetch_one(
 
     if ctype.starts_with("text/html") {
         // Save HTML
-        let path = storage::map_html_path(root, url);
-        storage::ensure_parent(&path).await?;
-        tokio::fs::write(&path, &bytes)
-            .await
-            .with_context(|| format!("write {}", path.display()))?;
+    let path = storage::map_html_path(root, url);
+    storage::ensure_parent(&path).await?;
+    tokio::fs::write(&path, &bytes)
+        .await
+        .with_context(|| format!("write {}", path.display()))?;
 
-        // Parse links and CSS hrefs in HTML
+    // OPTIONAL: rewrite on-disk HTML links for offline use
+    if cfg.convert_links {
         if let Ok(html) = std::str::from_utf8(&bytes) {
-            let (links, css_urls) = parse::extract_links_html(html, url);
-            for u in links.into_iter().chain(css_urls.into_iter()) {
-                if should_enqueue(cfg, origin, &u, url) {
-                    discovered.push(u);
-                }
+            let rewritten = parse::rewrite_links_html(html, url, root, &path);
+            tokio::fs::write(&path, rewritten.as_bytes())
+                .await
+                .with_context(|| format!("rewrite {}", path.display()))?;
+        }
+    }
+
+    // Parse links and CSS hrefs from the ORIGINAL bytes
+    if let Ok(html) = std::str::from_utf8(&bytes) {
+        let (links, css_urls) = parse::extract_links_html(html, url);
+        for u in links.into_iter().chain(css_urls.into_iter()) {
+            if should_enqueue(cfg, origin, &u, url) {
+                discovered.push(u);
             }
         }
+    }
     } else if ctype.starts_with("text/css") {
         // Save CSS
-        let path = storage::map_asset_path(root, url, "css");
-        storage::ensure_parent(&path).await?;
-        tokio::fs::write(&path, &bytes)
-            .await
-            .with_context(|| format!("write {}", path.display()))?;
+    let path = storage::map_asset_path(root, url, "css");
+    storage::ensure_parent(&path).await?;
+    tokio::fs::write(&path, &bytes)
+        .await
+        .with_context(|| format!("write {}", path.display()))?;
 
-        // Parse url(...) references in CSS
+    // Rewrite url(...) to local relative paths when requested
+    if cfg.convert_links {
         if let Ok(css) = std::str::from_utf8(&bytes) {
-            for u in parse::extract_urls_from_css(css, url) {
-                if should_enqueue(cfg, origin, &u, url) {
-                    discovered.push(u);
-                }
+            let rewritten = parse::rewrite_urls_in_css(css, url, root, &path);
+            tokio::fs::write(&path, rewritten.as_bytes())
+                .await
+                .with_context(|| format!("rewrite {}", path.display()))?;
+        }
+    }
+
+    // Discover referenced assets for enqueueing
+    if let Ok(css) = std::str::from_utf8(&bytes) {
+        for u in parse::extract_urls_from_css(css, url) {
+            if should_enqueue(cfg, origin, &u, url) {
+                discovered.push(u);
             }
         }
+    }
     } else {
         // Binary or other text asset
         let path = storage::map_binary_path(root, url);
