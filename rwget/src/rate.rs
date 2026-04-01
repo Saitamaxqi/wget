@@ -1,3 +1,4 @@
+// Rate parsing and a lightweight token-bucket limiter for throttling downloads by bytes/sec.
 use anyhow::{bail, Result};
 use std::time::{Duration, Instant};
 use tokio::time::sleep;
