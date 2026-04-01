@@ -1,3 +1,4 @@
+// Mirrors a site by crawling same-origin URLs, downloading content, and optionally rewriting links for offline use.
 use anyhow::{Context, Result};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::{
