@@ -1,3 +1,4 @@
+// Path mapping utilities for mirroring: choose deterministic on-disk filenames for URLs and compute relative links for offline
 use std::path::{PathBuf, Path};
 use url::Url;
 use pathdiff::diff_paths;

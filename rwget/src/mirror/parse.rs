@@ -1,3 +1,4 @@
+// HTML/CSS link extraction + rewrite helpers: resolve URLs against a base and map them to local mirror-relative paths.
 use regex::Regex;
 use url::{Url};
 use once_cell::sync::Lazy;
