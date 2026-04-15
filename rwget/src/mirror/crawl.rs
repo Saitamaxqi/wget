@@ -109,6 +109,7 @@ async fn fetch_one(
     if cfg.convert_links {
         if let Ok(html) = std::str::from_utf8(&bytes) {
             let rewritten = parse::rewrite_links_html(html, url, root, &path);
+            let rewritten = parse::rewrite_inline_css_urls_html(&rewritten, url, root, &path);
             tokio::fs::write(&path, rewritten.as_bytes())
                 .await
                 .with_context(|| format!("rewrite {}", path.display()))?;
@@ -118,18 +119,16 @@ async fn fetch_one(
     // Parse links and CSS hrefs from the ORIGINAL bytes
     if let Ok(html) = std::str::from_utf8(&bytes) {
         let (links, css_urls) = parse::extract_links_html(html, url);
-        for u in links.into_iter().chain(css_urls.into_iter()) {
+        let inline_css_urls = parse::extract_inline_css_urls_html(html, url);
+        for u in links
+            .into_iter()
+            .chain(css_urls.into_iter())
+            .chain(inline_css_urls.into_iter())
+        {
             if should_enqueue(cfg, origin, &u, url) {
                 discovered.push(u);
             }
         }
-
-     // Also catch inline CSS inside <style> blocks or style attributes
-    for u in parse::extract_urls_from_css(html, url) {
-        if should_enqueue(cfg, origin, &u, url) {
-            discovered.push(u);
-        }
-    }
     }
     } else if ctype.starts_with("text/css") {
         // Save CSS

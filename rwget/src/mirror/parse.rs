@@ -47,6 +47,29 @@ pub fn extract_links_html(html: &str, base: &Url) -> (Vec<Url>, Vec<Url>) {
     (links, css)
 }
 
+/// Find inline CSS url(...) references in HTML style attributes and <style> blocks.
+pub fn extract_inline_css_urls_html(html: &str, base: &Url) -> Vec<Url> {
+    use scraper::{Html, Selector};
+
+    let doc = Html::parse_document(html);
+    let mut out = Vec::new();
+
+    let sel_style_attr = Selector::parse("[style]").unwrap();
+    for el in doc.select(&sel_style_attr) {
+        if let Some(style) = el.value().attr("style") {
+            out.extend(extract_urls_from_css(style, base));
+        }
+    }
+
+    let sel_style_tag = Selector::parse("style").unwrap();
+    for el in doc.select(&sel_style_tag) {
+        let css_text: String = el.text().collect();
+        out.extend(extract_urls_from_css(&css_text, base));
+    }
+
+    out
+}
+
 /// Find url(...) references in CSS, resolving against base.
 pub fn extract_urls_from_css(css: &str, base: &Url) -> Vec<Url> {
     // Matches url("...") | url('...') | url(unquoted)
@@ -101,6 +124,44 @@ pub fn rewrite_links_html(html: &str, page_url: &Url, mirror_root: &Path, page_d
             }
         }
     }).into_owned()
+}
+
+/// Rewrite inline CSS url(...) in style attributes and <style> blocks.
+pub fn rewrite_inline_css_urls_html(html: &str, page_url: &Url, mirror_root: &Path, page_disk_path: &Path) -> String {
+    // style="..." or style='...'
+    static RE_STYLE_ATTR: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r#"(?is)\bstyle\s*=\s*(\"([^\"]*)\"|'([^']*)')"#).unwrap()
+    });
+
+    // <style ...> ... </style>
+    static RE_STYLE_TAG: Lazy<Regex> = Lazy::new(|| {
+        Regex::new(r#"(?is)(<style\b[^>]*>)(.*?)(</style>)"#).unwrap()
+    });
+
+    let with_attrs = RE_STYLE_ATTR.replace_all(html, |caps: &regex::Captures| {
+        let css = caps
+            .get(2)
+            .or_else(|| caps.get(3))
+            .map(|m| m.as_str())
+            .unwrap_or("");
+
+        let rewritten = rewrite_urls_in_css(css, page_url, mirror_root, page_disk_path);
+        if caps.get(2).is_some() {
+            format!("style=\"{}\"", rewritten)
+        } else {
+            format!("style='{}'", rewritten)
+        }
+    });
+
+    RE_STYLE_TAG
+        .replace_all(&with_attrs, |caps: &regex::Captures| {
+            let prefix = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+            let css = caps.get(2).map(|m| m.as_str()).unwrap_or("");
+            let suffix = caps.get(3).map(|m| m.as_str()).unwrap_or("");
+            let rewritten = rewrite_urls_in_css(css, page_url, mirror_root, page_disk_path);
+            format!("{}{}{}", prefix, rewritten, suffix)
+        })
+        .into_owned()
 }
 
 /// Rewrite url(...) in CSS to relative local paths.
