@@ -123,6 +123,13 @@ async fn fetch_one(
                 discovered.push(u);
             }
         }
+
+     // Also catch inline CSS inside <style> blocks or style attributes
+    for u in parse::extract_urls_from_css(html, url) {
+        if should_enqueue(cfg, origin, &u, url) {
+            discovered.push(u);
+        }
+    }
     }
     } else if ctype.starts_with("text/css") {
         // Save CSS
